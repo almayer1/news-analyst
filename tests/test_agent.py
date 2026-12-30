@@ -12,7 +12,13 @@ from config import settings
 from exceptions import IterationLimitReached
 from models import Result, SearchResult
 
-SEARCH = json.dumps({"tool": "search_web", "args": {"query": "topic"}})
+
+def search(query):
+    return json.dumps({"tool": "search_web", "args": {"query": query}})
+
+
+SEARCH = search("topic")
+SEARCHES = [search("for"), search("against"), search("evidence")]
 
 
 def report(*urls):
@@ -49,7 +55,7 @@ def fake(monkeypatch):
 
 
 def test_searches_then_writes_report(fake):
-    fake([SEARCH, SEARCH, report("https://real.com")])
+    fake([*SEARCHES, report("https://real.com")])
     result = agent.run("topic")
     assert result.conclusion == "Conclusion"
     assert [s.url for s in result.sources] == ["https://real.com"]
@@ -70,14 +76,14 @@ def test_unknown_tool_counts_toward_the_cap(fake):
 
 
 def test_llm_is_told_about_the_last_error(fake):
-    calls = fake(['{"tool": "write_report", "args": {}}', SEARCH, report("https://real.com")])
+    calls = fake(['{"tool": "write_report", "args": {}}', *SEARCHES, report("https://real.com")])
     agent.run("topic")
     assert "write_report failed" in calls[1][-1]["content"]
     assert "failed" not in calls[2][-1]["content"]
 
 
 def test_made_up_sources_are_removed(fake):
-    fake([SEARCH, report("https://made-up.com", "https://real.com")])
+    fake([*SEARCHES, report("https://made-up.com", "https://real.com")])
     assert [s.url for s in agent.run("topic").sources] == ["https://real.com"]
 
 
@@ -85,6 +91,31 @@ def test_report_needs_a_search_first(fake):
     fake([report("https://made-up.com")])
     with pytest.raises(IterationLimitReached):
         agent.run("topic")
+
+
+def test_report_needs_enough_searches(fake):
+    calls = fake([search("for"), report("https://real.com"), search("against"), search("evidence"), report("https://real.com")])
+    agent.run("topic")
+    assert "at least 3 searches" in calls[2][-2]["content"]
+    assert len(calls) == 5
+
+
+def test_repeated_searches_are_rejected(fake):
+    calls = fake([SEARCH, SEARCH, *SEARCHES[:2], report("https://real.com")])
+    agent.run("topic")
+    assert "already ran this search" in calls[2][-2]["content"]
+
+
+def test_llm_is_asked_for_the_report_when_searches_run_out(fake):
+    calls = fake([search(str(n)) for n in range(settings.max_searches)] + [report("https://real.com")])
+    agent.run("topic")
+    assert "write_report now" in calls[-1][-1]["content"]
+
+
+@pytest.mark.parametrize("url", ["https://www.real.com", "https://real.com/", "http://real.com"])
+def test_small_url_changes_still_match(fake, url):
+    fake([*SEARCHES, report(url)])
+    assert [s.url for s in agent.run("topic").sources] == ["https://real.com"]
 
 
 def test_invalid_replies_raise_a_clear_error(fake):

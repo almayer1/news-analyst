@@ -1,6 +1,6 @@
 # News Analyst Agent
 
-An autonomous AI agent that researches any topic by searching the web multiple times from diverse angles, then synthesizes the results into a structured, evidence-based report with multiple perspectives and cited sources.
+An autonomous AI agent that researches any topic by searching the web 3 to 5 times from different angles, then synthesizes the results into a structured, evidence-based report with multiple perspectives and cited sources.
 
 ## How It Works
 
@@ -10,7 +10,7 @@ The agent uses the **ReAct loop** (Reason + Act) to autonomously decide what to 
 Goal → THINK → ACT (search_web) → OBSERVE → THINK → ACT → ... → write_report → DONE
 ```
 
-The LLM controls the flow — it decides how many searches to run and when to stop. A hard cap of 10 steps, counting failed ones, prevents infinite loops.
+The LLM controls the flow — it decides what to search and when it has enough, within a range of 3 to 5 searches. A hard cap of 10 steps, counting failed ones, prevents infinite loops.
 
 ## Example Output
 

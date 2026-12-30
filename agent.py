@@ -14,6 +14,8 @@ RULES:
 - only use URLs from collected data as sources
 - represent each perspective accurately based on the weight of evidence behind it
 - search with diverse angles and opposing viewpoints, not just different queries on the same angle.
+- include a perspective that disagrees with the main view when the searches found one
+- list every page you used in "sources"
 
 TOOLS:
 - "search_web", Allows you to search the web
@@ -44,6 +46,8 @@ def run(goal: str) -> Report:
 
         # Act
         try:
+            if action.tool == "search_web":
+                check_search(action, state)
             result = TOOLS[action.tool](**action.args)
             if action.tool == "write_report":
                 result = check_report(result, state)
@@ -64,19 +68,39 @@ def run(goal: str) -> Report:
         message += f" (last error: {error})"
     raise IterationLimitReached(message)
 
+def must_write(state: AgentState) -> bool:
+    # Out of steps or searches, so the next action has to be the report
+    return state.iteration >= settings.max_iterations or len(state.history) >= settings.max_searches
+
+def check_search(action: Action, state: AgentState):
+    if len(state.history) >= settings.max_searches:
+        raise ValueError("no searches left, use write_report")
+
+    query = str(action.args.get("query", "")).strip().lower()
+    if query in [search.query.strip().lower() for search in state.history]:
+        raise ValueError("you already ran this search, try a different angle")
+
 def check_report(report: Report, state: AgentState) -> Report:
+    if len(state.history) < settings.min_searches and not must_write(state):
+        raise ValueError(f"run at least {settings.min_searches} searches before writing a report")
+
     # Only keep sources that came from the searches
-    found = {result.url: result.title for search in state.history for result in search.results}
+    found = {url_key(result.url): result for search in state.history for result in search.results}
     if not found:
         raise ValueError("search the web before writing a report")
 
-    urls = dict.fromkeys(source.url for source in report.sources if source.url in found)
-    if not urls:
+    keys = dict.fromkeys(url_key(source.url) for source in report.sources)
+    sources = [Source(url=found[key].url, title=found[key].title) for key in keys if key in found]
+    if not sources:
         raise ValueError("sources must use URLs from the search results")
 
     report.goal = state.goal
-    report.sources = [Source(url=url, title=found[url]) for url in urls]
+    report.sources = sources
     return report
+
+def url_key(url: str) -> str:
+    # LLMs often drop "www." or add a final slash, so ignore those when comparing
+    return url.strip().split("://")[-1].removeprefix("www.").rstrip("/").lower()
 
 def think(state: AgentState, error: str = "") -> Action:
     messages=[
@@ -95,9 +119,11 @@ def think(state: AgentState, error: str = "") -> Action:
     if error:
         messages.append({"role": "user", "content": f"Your last step failed. {error}. Fix the problem or try a different step."})
 
-    # Last step, so ask for the report
-    if history and state.iteration == settings.max_iterations:
-        messages.append({"role": "user", "content": "This is your last step. Respond with write_report now, using the data you have collected."})
+    # Tell the LLM where it is in the research
+    if history and must_write(state):
+        messages.append({"role": "user", "content": "You have no searches left. Respond with write_report now, using the data from all of your searches."})
+    elif history and len(history) < settings.min_searches:
+        messages.append({"role": "user", "content": f"You have run {len(history)} of at least {settings.min_searches} searches. Respond with search_web, using a different angle or an opposing viewpoint."})
 
     # Try 3 attempts
     last_error = None
@@ -105,7 +131,8 @@ def think(state: AgentState, error: str = "") -> Action:
         # Get response
         response = ollama.chat(
             model=settings.llm_model,
-            messages=messages
+            messages=messages,
+            options={"num_ctx": settings.context_tokens}
         )
         try:
             action = json.loads(response.message.content)

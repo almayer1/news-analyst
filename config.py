@@ -9,7 +9,11 @@ class Settings(BaseSettings):
     # Tavily
     tavily_api_key: str
 
+    # Agent
     max_iterations: int = 10
+    min_searches: int = 3
+    max_searches: int = 5
+    context_tokens: int = 16384  # Ollama's default is too small for several searches
 
     model_config = {"env_file": ".env"}
 
