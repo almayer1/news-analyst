@@ -15,6 +15,7 @@ RULES:
 - represent each perspective accurately based on the weight of evidence behind it
 - search with diverse angles and opposing viewpoints, not just different queries on the same angle.
 - include a perspective that disagrees with the main view when the searches found one
+- only state facts and numbers from the search results, and keep what they refer to
 - list every page you used in "sources"
 
 TOOLS:

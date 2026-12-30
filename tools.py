@@ -6,7 +6,7 @@ from models import SearchResult, Result, Report, Perspective, Source
 def search_web(query: str) -> SearchResult:
     # Search web
     client = TavilyClient(api_key=settings.tavily_api_key)
-    response = client.search(query)
+    response = client.search(query, max_results=settings.results_per_search)
     
     # Extract results
     results = []

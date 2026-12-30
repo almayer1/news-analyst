@@ -90,6 +90,10 @@ uv run pytest
 
 The tests use stand-ins for the LLM and web search, so they don't need Ollama or a Tavily key.
 
+## Limitations
+
+llama3.2 is a small model, so reports can contain mistakes, such as a real number used in the wrong context. The code checks that every source came from a search, but it doesn't check the claims themselves. Check important facts against the linked sources.
+
 ## Key Design Decisions
 
 - **ReAct pattern** — the LLM decides the research strategy, not hardcoded logic

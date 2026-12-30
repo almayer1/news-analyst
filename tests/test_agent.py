@@ -65,7 +65,7 @@ def test_long_search_results_are_shortened(monkeypatch):
     import tools
 
     results = [{"url": "https://real.com", "title": "Real", "content": "x" * 5000}]
-    client = SimpleNamespace(search=lambda query: {"results": results})
+    client = SimpleNamespace(search=lambda query, max_results: {"results": results})
     monkeypatch.setattr(tools, "TavilyClient", lambda api_key: client)
     assert len(tools.search_web("topic").results[0].content) == settings.max_result_chars
 

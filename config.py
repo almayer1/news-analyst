@@ -13,7 +13,9 @@ class Settings(BaseSettings):
     max_iterations: int = 10
     min_searches: int = 3
     max_searches: int = 4
-    max_result_chars: int = 1000  # Keeps all searches within the context below
+    # Together these keep all of the search results within the context
+    results_per_search: int = 5
+    max_result_chars: int = 1000
     context_tokens: int = 8192
 
     model_config = {"env_file": ".env"}
