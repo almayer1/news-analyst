@@ -15,7 +15,7 @@ def search_web(query: str) -> SearchResult:
             Result(
                 url=result["url"],
                 title=result["title"],
-                content=result["content"]
+                content=result["content"][:settings.max_result_chars]
             )
         )
 

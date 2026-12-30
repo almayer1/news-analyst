@@ -61,6 +61,15 @@ def test_searches_then_writes_report(fake):
     assert [s.url for s in result.sources] == ["https://real.com"]
 
 
+def test_long_search_results_are_shortened(monkeypatch):
+    import tools
+
+    results = [{"url": "https://real.com", "title": "Real", "content": "x" * 5000}]
+    client = SimpleNamespace(search=lambda query: {"results": results})
+    monkeypatch.setattr(tools, "TavilyClient", lambda api_key: client)
+    assert len(tools.search_web("topic").results[0].content) == settings.max_result_chars
+
+
 def test_failed_searches_count_toward_the_cap(fake):
     calls = fake([SEARCH], search_error=RuntimeError("search is down"))
     with pytest.raises(IterationLimitReached, match="search is down"):
