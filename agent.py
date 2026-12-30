@@ -3,7 +3,7 @@ from json_repair import repair_json
 import json
 
 from config import settings
-from models import Report, Action, AgentState
+from models import Report, Action, AgentState, Source
 from tools import TOOLS
 from exceptions import IterationLimitReached
 
@@ -33,18 +33,25 @@ def run(goal: str) -> Report:
         history=[],
         iteration=0,
     )
+    error = ""
     # while not done and iteration are less than 10
     while not state.done and state.iteration < settings.max_iterations:
+        # Count every step, including failed ones, so the loop always ends
+        state.iteration += 1
+
         # Think
-        action = think(state)
+        action = think(state, error)
 
         # Act
         try:
             result = TOOLS[action.tool](**action.args)
-        except Exception:
+            if action.tool == "write_report":
+                result = check_report(result, state)
+            error = ""
+        except Exception as e:
+            # Tell the LLM what went wrong on its next step
+            error = f"{action.tool} failed: {type(e).__name__}: {e}"
             continue
-
-        state.iteration += 1
 
         #Observe
         if action.tool == "write_report":
@@ -52,9 +59,26 @@ def run(goal: str) -> Report:
         elif action.tool == "search_web":
             state.history.append(result)
 
-    raise IterationLimitReached("Agent exceeded max iterations without writing a report")
+    message = f"Agent used all {settings.max_iterations} steps without writing a report"
+    if error:
+        message += f" (last error: {error})"
+    raise IterationLimitReached(message)
 
-def think(state: AgentState) -> Action:
+def check_report(report: Report, state: AgentState) -> Report:
+    # Only keep sources that came from the searches
+    found = {result.url: result.title for search in state.history for result in search.results}
+    if not found:
+        raise ValueError("search the web before writing a report")
+
+    urls = dict.fromkeys(source.url for source in report.sources if source.url in found)
+    if not urls:
+        raise ValueError("sources must use URLs from the search results")
+
+    report.goal = state.goal
+    report.sources = [Source(url=url, title=found[url]) for url in urls]
+    return report
+
+def think(state: AgentState, error: str = "") -> Action:
     messages=[
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": f"Goal: {state.goal}"}
@@ -68,8 +92,15 @@ def think(state: AgentState) -> Action:
         messages.append(assitant)
         messages.append(user)
 
+    if error:
+        messages.append({"role": "user", "content": f"Your last step failed. {error}. Fix the problem or try a different step."})
+
+    # Last step, so ask for the report
+    if history and state.iteration == settings.max_iterations:
+        messages.append({"role": "user", "content": "This is your last step. Respond with write_report now, using the data you have collected."})
+
     # Try 3 attempts
-    e = ""
+    last_error = None
     for attempt in range(3):
         # Get response
         response = ollama.chat(
@@ -87,6 +118,7 @@ def think(state: AgentState) -> Action:
                 return Action(**json.loads(fixed))
             except Exception:
                 # Try again
+                last_error = e
                 continue
 
-    raise ValueError(f"LLM returned invalid response: {e}")
+    raise ValueError(f"LLM returned invalid response: {last_error}")

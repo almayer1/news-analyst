@@ -1,7 +1,7 @@
 [project]
 name = "news-analyst"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI agent that searches the web and writes a report with several perspectives and cited sources"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,3 +16,12 @@ dependencies = [
     "tavily-python>=0.7.23",
     "uvicorn>=0.43.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

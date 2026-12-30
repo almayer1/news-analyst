@@ -10,7 +10,7 @@ The agent uses the **ReAct loop** (Reason + Act) to autonomously decide what to 
 Goal → THINK → ACT (search_web) → OBSERVE → THINK → ACT → ... → write_report → DONE
 ```
 
-The LLM controls the flow — it decides how many searches to run and when to stop. A hard iteration cap prevents infinite loops.
+The LLM controls the flow — it decides how many searches to run and when to stop. A hard cap of 10 steps, counting failed ones, prevents infinite loops.
 
 ## Example Output
 
@@ -55,7 +55,7 @@ config.py           — Settings via .env
 
 ```bash
 # Clone and install
-git clone <repo>
+git clone https://github.com/almayer1/news-analyst.git
 cd news-analyst
 uv sync
 
@@ -82,10 +82,19 @@ To stop all services:
 make stop
 ```
 
+## Tests
+
+```bash
+uv run pytest
+```
+
+The tests use stand-ins for the LLM and web search, so they don't need Ollama or a Tavily key.
+
 ## Key Design Decisions
 
 - **ReAct pattern** — the LLM decides the research strategy, not hardcoded logic
 - **Tool dispatch via dict** — `TOOLS = {"search_web": ..., "write_report": ...}` makes adding new tools trivial
 - **JSON repair + retry** — handles malformed LLM responses gracefully before raising errors
+- **Checked sources** — a report can only cite pages the agent's searches returned; made-up URLs are removed
 - **Evidence-weighted perspectives** — the agent is prompted to represent views by weight of evidence, not artificially equal treatment
 - **SQLite persistence** — reports are saved for retrieval without the overhead of a full database
